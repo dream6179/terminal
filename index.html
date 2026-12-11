@@ -131,7 +131,6 @@
     const player = document.getElementById("player");
     const urlInput = document.getElementById("urlInput");
 
-    // 判斷目前是在 Discord Activity 視窗內，還是直接用一般瀏覽器開啟
     const isInsideDiscord = new URLSearchParams(window.location.search).has("frame_id");
 
     async function boot() {
@@ -142,7 +141,7 @@
       }
 
       try {
-        const { DiscordSDK } = await import("/esm/@discord/embedded-app-sdk@1.9.0?bundle");
+        const { DiscordSDK } = await import("./discord-sdk.js");
         const discordSdk = new DiscordSDK(CLIENT_ID);
         await discordSdk.ready();
 
@@ -151,7 +150,7 @@
         statusBadge.className = "badge";
       } catch (err) {
         console.error("Discord SDK 初始化失敗:", err);
-        statusBadge.textContent = "SDK 握手異常（請檢查 URL Mappings）";
+        statusBadge.textContent = `SDK 異常：${err.message || err}`;
         statusBadge.className = "badge warn";
       }
     }
@@ -163,7 +162,6 @@
       player.play().catch(() => {});
     });
 
-    // 內建測試按鈕：待會把你的影片放上 Cloudflare R2 並映射 /media 後即可一鍵測試
     document.getElementById("demoBtn").addEventListener("click", () => {
       alert("第一階段連線已就緒！下一步只要把影片放進 Cloudflare R2（或對應網域）並加入 /media 映射，就能在這裡直接開播。");
     });
