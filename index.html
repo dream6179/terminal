@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>避難所終端機 // Shelter Terminal</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --panel: #151b23;
+      --border: #26303d;
+      --teal: #00d4c8;
+      --amber: #f59e0b;
+      --text: #e6edf3;
+      --muted: #8b949e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 16px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      font-size: 14px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      color: var(--teal);
+    }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      background: rgba(0, 212, 200, 0.12);
+      border: 1px solid rgba(0, 212, 200, 0.35);
+      color: var(--teal);
+    }
+    .badge.warn {
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(245, 158, 11, 0.35);
+      color: var(--amber);
+    }
+    main {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #070a0e;
+      padding: 12px;
+      min-height: 0;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #000;
+    }
+    footer {
+      display: flex;
+      gap: 8px;
+      padding: 10px 16px;
+      background: var(--panel);
+      border-top: 1px solid var(--border);
+    }
+    input {
+      flex: 1;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+    }
+    input:focus { border-color: var(--teal); }
+    button {
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: none;
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      background: var(--teal);
+      color: #061214;
+      transition: opacity 0.15s;
+    }
+    button.secondary {
+      background: transparent;
+      border: 1px solid var(--amber);
+      color: var(--amber);
+    }
+    button:hover { opacity: 0.88; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">◈ 避難所終端機 // TERMINAL</div>
+    <div id="statusBadge" class="badge warn">正在偵測終端連線...</div>
+  </header>
+
+  <main>
+    <video id="player" controls playsinline></video>
+  </main>
+
+  <footer>
+    <input id="urlInput" type="text" placeholder="貼上 .mp4 影片直連網址（注意需走代理或支援 CORS）..." />
+    <button id="loadBtn">載入播放</button>
+    <button id="demoBtn" class="secondary">測試樣本片</button>
+  </footer>
+
+  <script type="module">
+    const CLIENT_ID = "1194833583823663177";
+    const statusBadge = document.getElementById("statusBadge");
+    const player = document.getElementById("player");
+    const urlInput = document.getElementById("urlInput");
+
+    // 判斷目前是在 Discord Activity 視窗內，還是直接用一般瀏覽器開啟
+    const isInsideDiscord = new URLSearchParams(window.location.search).has("frame_id");
+
+    async function boot() {
+      if (!isInsideDiscord) {
+        statusBadge.textContent = "獨立瀏覽器預覽模式";
+        statusBadge.className = "badge warn";
+        return;
+      }
+
+      try {
+        const { DiscordSDK } = await import("/esm/@discord/embedded-app-sdk@1.9.0?bundle");
+        const discordSdk = new DiscordSDK(CLIENT_ID);
+        await discordSdk.ready();
+
+        const shortRoom = discordSdk.instanceId.slice(0, 8);
+        statusBadge.textContent = `已連線 Discord · 房號 ${shortRoom}`;
+        statusBadge.className = "badge";
+      } catch (err) {
+        console.error("Discord SDK 初始化失敗:", err);
+        statusBadge.textContent = "SDK 握手異常（請檢查 URL Mappings）";
+        statusBadge.className = "badge warn";
+      }
+    }
+
+    document.getElementById("loadBtn").addEventListener("click", () => {
+      const url = urlInput.value.trim();
+      if (!url) return;
+      player.src = url;
+      player.play().catch(() => {});
+    });
+
+    // 內建測試按鈕：待會把你的影片放上 Cloudflare R2 並映射 /media 後即可一鍵測試
+    document.getElementById("demoBtn").addEventListener("click", () => {
+      alert("第一階段連線已就緒！下一步只要把影片放進 Cloudflare R2（或對應網域）並加入 /media 映射，就能在這裡直接開播。");
+    });
+
+    boot();
+  </script>
+</body>
+</html>
