@@ -49,6 +49,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      flex-wrap: wrap;
     }
     .badge {
       padding: 3px 10px;
@@ -63,6 +64,19 @@
       background: rgba(245, 158, 11, 0.12);
       border-color: rgba(245, 158, 11, 0.35);
       color: var(--amber);
+    }
+    .badge.err {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+    #toastBanner {
+      background: rgba(245, 158, 11, 0.14);
+      border-bottom: 1px solid rgba(245, 158, 11, 0.35);
+      color: var(--amber);
+      font-size: 12px;
+      padding: 6px 16px;
+      text-align: center;
     }
     .workspace {
       flex: 1;
@@ -79,7 +93,7 @@
       padding: 10px;
       min-width: 0;
     }
-    video, #ytWrapper {
+    video, #ytFrame {
       width: 100%;
       height: 100%;
       border-radius: 8px;
@@ -87,16 +101,11 @@
       background: #000;
     }
     video { object-fit: contain; }
-    #ytWrapper iframe {
-      width: 100%;
-      height: 100%;
-      border: none;
-      border-radius: 8px;
-    }
     .empty-screen {
       text-align: center;
       color: var(--muted);
       line-height: 1.8;
+      padding: 0 20px;
     }
     .empty-screen strong { color: var(--teal); font-size: 16px; }
     aside {
@@ -213,18 +222,26 @@
     <div class="status-group">
       <div id="modeBadge" class="badge warn">待機模式</div>
       <div id="onlineBadge" class="badge">包廂 1 人</div>
-      <div id="statusBadge" class="badge warn">連線中...</div>
+      <div id="wsBadge" class="badge warn">同步伺服器連線中...</div>
+      <div id="statusBadge" class="badge warn">偵測環境...</div>
     </div>
   </header>
+
+  <div id="toastBanner" class="hidden"></div>
 
   <div class="workspace">
     <main class="stage">
       <div id="emptyScreen" class="empty-screen">
         <strong>◈ 終端機信號已就緒</strong><br />
-        在下方貼上 YouTube 連結或 .mp4 / R2 影片網址加入點播清單
+        在下方貼上 YouTube 連結或已映射網域的 .mp4 網址，按「加入排隊」或 Enter 開播
       </div>
       <video id="videoPlayer" class="hidden" controls playsinline></video>
-      <div id="ytWrapper" class="hidden"><div id="ytPlayer"></div></div>
+      <iframe
+        id="ytFrame"
+        class="hidden"
+        allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+        allowfullscreen
+      ></iframe>
     </main>
 
     <aside>
@@ -237,22 +254,23 @@
   </div>
 
   <footer>
-    <input id="urlInput" type="text" placeholder="貼上 YouTube 網址或 .mp4 直連網址..." />
+    <input id="urlInput" type="text" placeholder="貼上 YouTube 網址或 .mp4 直連網址（支援按 Enter）..." />
     <button id="addBtn">加入排隊</button>
     <button id="syncBtn" class="amber">強制對齊進度</button>
   </footer>
 
   <script type="module">
     const CLIENT_ID = "1194833583823663177";
-    // 若在一般瀏覽器直接開網頁測試，請填入你的 Worker 網址；在 Discord 內會自動走 /.proxy/api/ws
-    const FALLBACK_WORKER_WS = "wss://shelter-terminal-worker.你的子網域.workers.dev/ws";
+    const FALLBACK_WORKER_WS = "wss://shelter-terminal-worker.zhtttttt.workers.dev/ws";
 
     const statusBadge = document.getElementById("statusBadge");
+    const wsBadge = document.getElementById("wsBadge");
     const onlineBadge = document.getElementById("onlineBadge");
     const modeBadge = document.getElementById("modeBadge");
+    const toastBanner = document.getElementById("toastBanner");
     const emptyScreen = document.getElementById("emptyScreen");
     const videoPlayer = document.getElementById("videoPlayer");
-    const ytWrapper = document.getElementById("ytWrapper");
+    const ytFrame = document.getElementById("ytFrame");
     const queueList = document.getElementById("queueList");
     const urlInput = document.getElementById("urlInput");
 
@@ -262,15 +280,20 @@
     let roomState = null;
     let currentTrackId = null;
     let isRemoteSyncing = false;
-    let ytPlayer = null;
-    let ytReady = false;
-    let pendingYtLoad = null;
 
-    // 1. 解析網址：自動分流 YouTube 或直連影片
+    function showToast(msg) {
+      if (!msg) {
+        toastBanner.classList.add("hidden");
+        return;
+      }
+      toastBanner.textContent = msg;
+      toastBanner.classList.remove("hidden");
+    }
+
     function parseMediaUrl(rawUrl) {
       const url = rawUrl.trim();
       const ytMatch = url.match(
-        /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+        /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
       );
       if (ytMatch) {
         return {
@@ -289,41 +312,15 @@
       };
     }
 
-    // 2. 初始化 YouTube IFrame API（自動相容 Discord Proxy）
-    function initYouTubeAPI() {
-      if (window.YT && window.YT.Player) return;
-      const tag = document.createElement("script");
-      tag.src = "https://www.youtube.com/iframe_api";
-      document.head.appendChild(tag);
-
-      window.onYouTubeIframeAPIReady = () => {
-        ytPlayer = new YT.Player("ytPlayer", {
-          playerVars: { autoplay: 1, controls: 1, rel: 0, modestbranding: 1 },
-          events: {
-            onReady: () => {
-              ytReady = true;
-              if (pendingYtLoad) {
-                ytPlayer.loadVideoById(pendingYtLoad.videoId, pendingYtLoad.pos);
-                pendingYtLoad = null;
-              }
-            },
-            onStateChange: (e) => {
-              if (isRemoteSyncing || !roomState) return;
-              const pos = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
-              if (e.data === YT.PlayerState.PLAYING && !roomState.isPlaying) {
-                sendWS({ type: "PLAY", position: pos });
-              } else if (e.data === YT.PlayerState.PAUSED && roomState.isPlaying) {
-                sendWS({ type: "PAUSE", position: pos });
-              } else if (e.data === YT.PlayerState.ENDED) {
-                sendWS({ type: "ENDED", expectedIndex: roomState.currentIndex });
-              }
-            },
-          },
-        });
-      };
+    function sendYtCommand(func, args = []) {
+      if (!ytFrame.contentWindow) return;
+      ytFrame.contentWindow.postMessage(
+        JSON.stringify({ event: "command", func, args }),
+        "*"
+      );
     }
 
-    // 3. 原生 HTML5 播放器事件監聽
+    // 原生 HTML5 播放器事件與錯誤攔截
     videoPlayer.addEventListener("play", () => {
       if (!isRemoteSyncing && roomState && !roomState.isPlaying) {
         sendWS({ type: "PLAY", position: videoPlayer.currentTime });
@@ -344,15 +341,27 @@
         sendWS({ type: "ENDED", expectedIndex: roomState.currentIndex });
       }
     });
+    videoPlayer.addEventListener("error", () => {
+      showToast("⚠️ 影片載入失敗：Discord 內嵌視窗僅允許已設定 URL Mappings 的網域（請改貼 YouTube 連結，或將 R2 網域加入映射）");
+    });
 
     function sendWS(payload) {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify(payload));
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        showToast("⚠️ 尚未連上同步伺服器（請確認 Developer Portal 的 URL Mappings 已新增 /api 並儲存）");
+        return false;
       }
+      ws.send(JSON.stringify(payload));
+      return true;
     }
 
-    // 4. 根據後端狀態渲染雙棲畫面與對齊秒數
-    function applyRoomState(state) {
+    function buildYouTubeEmbedUrl(videoId, startSec) {
+      const base = isInsideDiscord
+        ? `/.proxy/youtube/embed/${encodeURIComponent(videoId)}`
+        : `https://www.youtube.com/embed/${encodeURIComponent(videoId)}`;
+      return `${base}?autoplay=1&enablejsapi=1&rel=0&start=${Math.max(0, Math.floor(startSec))}`;
+    }
+
+    function applyRoomState(state, forceReload = false) {
       roomState = state;
       renderQueue();
 
@@ -361,9 +370,9 @@
         modeBadge.textContent = "待機模式";
         emptyScreen.classList.remove("hidden");
         videoPlayer.classList.add("hidden");
-        ytWrapper.classList.add("hidden");
+        ytFrame.classList.add("hidden");
         videoPlayer.pause();
-        if (ytReady && ytPlayer?.stopVideo) ytPlayer.stopVideo();
+        ytFrame.src = "about:blank";
         return;
       }
 
@@ -378,29 +387,21 @@
         modeBadge.textContent = "YouTube 同步";
         videoPlayer.pause();
         videoPlayer.classList.add("hidden");
-        ytWrapper.classList.remove("hidden");
-        initYouTubeAPI();
+        ytFrame.classList.remove("hidden");
 
-        if (currentTrackId !== track.id) {
+        if (currentTrackId !== track.id || forceReload) {
           currentTrackId = track.id;
-          if (ytReady) {
-            ytPlayer.loadVideoById(track.videoId, targetPos);
-          } else {
-            pendingYtLoad = { videoId: track.videoId, pos: targetPos };
-          }
-        } else if (ytReady && ytPlayer.getCurrentTime) {
-          const cur = ytPlayer.getCurrentTime();
-          if (Math.abs(cur - targetPos) > 1.8) ytPlayer.seekTo(targetPos, true);
-          if (state.isPlaying && ytPlayer.getPlayerState() !== 1) ytPlayer.playVideo();
-          if (!state.isPlaying && ytPlayer.getPlayerState() === 1) ytPlayer.pauseVideo();
+          ytFrame.src = buildYouTubeEmbedUrl(track.videoId, targetPos);
+        } else {
+          sendYtCommand(state.isPlaying ? "playVideo" : "pauseVideo");
         }
       } else {
         modeBadge.textContent = "直連串流同步";
-        if (ytReady && ytPlayer?.pauseVideo) ytPlayer.pauseVideo();
-        ytWrapper.classList.add("hidden");
+        ytFrame.classList.add("hidden");
+        ytFrame.src = "about:blank";
         videoPlayer.classList.remove("hidden");
 
-        if (currentTrackId !== track.id) {
+        if (currentTrackId !== track.id || forceReload) {
           currentTrackId = track.id;
           videoPlayer.src = track.url;
           videoPlayer.currentTime = targetPos;
@@ -455,7 +456,9 @@
     function connectWebSocket(wsUrl) {
       ws = new WebSocket(wsUrl);
       ws.onopen = () => {
-        statusBadge.className = "badge";
+        wsBadge.textContent = "同步伺服器已連線";
+        wsBadge.className = "badge";
+        showToast(null);
       };
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
@@ -465,45 +468,49 @@
         }
       };
       ws.onclose = () => {
-        statusBadge.textContent = "斷線重連中...";
-        statusBadge.className = "badge warn";
-        setTimeout(() => connectWebSocket(wsUrl), 2500);
+        wsBadge.textContent = "同步伺服器斷線";
+        wsBadge.className = "badge err";
+        showToast("⚠️ 同步伺服器連線中斷（請確認 URL Mappings 的 /api ➔ shelter-terminal-worker.zhtttttt.workers.dev 已儲存）");
+        setTimeout(() => connectWebSocket(wsUrl), 3000);
       };
     }
 
     async function boot() {
       if (!isInsideDiscord) {
-        statusBadge.textContent = "獨立瀏覽器預覽";
+        statusBadge.textContent = "瀏覽器預覽";
+        statusBadge.className = "badge";
         connectWebSocket(`${FALLBACK_WORKER_WS}?room=browser-preview`);
         return;
       }
 
       try {
-        const { DiscordSDK, patchUrlMappings } = await import("./discord-sdk.js");
+        const { DiscordSDK } = await import("./discord-sdk.js");
         const discordSdk = new DiscordSDK(CLIENT_ID);
-
-        // 改寫 YouTube 請求路由以通過 Discord Activity Proxy
-        patchUrlMappings([
-          { prefix: "/youtube", target: "www.youtube.com" },
-          { prefix: "/ytimg", target: "i.ytimg.com" },
-          { prefix: "/s-ytimg", target: "s.ytimg.com" },
-        ]);
-
         await discordSdk.ready();
+
         const shortRoom = discordSdk.instanceId.slice(0, 8);
-        statusBadge.textContent = `已連線 · 房號 ${shortRoom}`;
+        statusBadge.textContent = `房號 ${shortRoom}`;
+        statusBadge.className = "badge";
         connectWebSocket(`wss://${window.location.host}/.proxy/api/ws?room=${discordSdk.instanceId}`);
       } catch (err) {
         console.error(err);
         statusBadge.textContent = `SDK 異常：${err.message || err}`;
+        statusBadge.className = "badge err";
       }
     }
 
-    document.getElementById("addBtn").addEventListener("click", () => {
+    function submitUrl() {
       const parsed = parseMediaUrl(urlInput.value);
       if (!parsed.url) return;
-      sendWS({ type: "ENQUEUE", item: parsed });
-      urlInput.value = "";
+      showToast(null);
+      if (sendWS({ type: "ENQUEUE", item: parsed })) {
+        urlInput.value = "";
+      }
+    }
+
+    document.getElementById("addBtn").addEventListener("click", submitUrl);
+    urlInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submitUrl();
     });
 
     document.getElementById("nextBtn").addEventListener("click", () => {
@@ -511,7 +518,7 @@
     });
 
     document.getElementById("syncBtn").addEventListener("click", () => {
-      if (roomState) applyRoomState(roomState);
+      if (roomState) applyRoomState(roomState, true);
     });
 
     boot();
