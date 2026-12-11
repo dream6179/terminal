@@ -6,11 +6,13 @@
   <title>避難所終端機 // Shelter Terminal</title>
   <style>
     :root {
-      --bg: #0d1117;
-      --panel: #151b23;
-      --border: #26303d;
+      --bg: #0b0f14;
+      --panel: #131922;
+      --panel-2: #19212c;
+      --border: #25303f;
       --teal: #00d4c8;
       --amber: #f59e0b;
+      --danger: #ef4444;
       --text: #e6edf3;
       --muted: #8b949e;
     }
@@ -28,10 +30,11 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 10px 16px;
+      padding: 8px 16px;
       background: var(--panel);
       border-bottom: 1px solid var(--border);
-      font-size: 14px;
+      font-size: 13px;
+      gap: 12px;
     }
     .brand {
       display: flex;
@@ -40,44 +43,129 @@
       font-weight: 700;
       letter-spacing: 0.5px;
       color: var(--teal);
+      white-space: nowrap;
+    }
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
     }
     .badge {
-      padding: 4px 10px;
+      padding: 3px 10px;
       border-radius: 999px;
       font-size: 12px;
       background: rgba(0, 212, 200, 0.12);
       border: 1px solid rgba(0, 212, 200, 0.35);
       color: var(--teal);
+      white-space: nowrap;
     }
     .badge.warn {
       background: rgba(245, 158, 11, 0.12);
       border-color: rgba(245, 158, 11, 0.35);
       color: var(--amber);
     }
-    main {
+    .workspace {
       flex: 1;
+      display: flex;
+      min-height: 0;
+    }
+    .stage {
+      flex: 1;
+      position: relative;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #070a0e;
-      padding: 12px;
-      min-height: 0;
+      background: #06090d;
+      padding: 10px;
+      min-width: 0;
     }
-    video {
+    video, #ytWrapper {
       width: 100%;
       height: 100%;
-      max-height: 100%;
-      object-fit: contain;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: #000;
     }
+    video { object-fit: contain; }
+    #ytWrapper iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      border-radius: 8px;
+    }
+    .empty-screen {
+      text-align: center;
+      color: var(--muted);
+      line-height: 1.8;
+    }
+    .empty-screen strong { color: var(--teal); font-size: 16px; }
+    aside {
+      width: 290px;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+    }
+    .aside-header {
+      padding: 10px 12px;
+      font-size: 13px;
+      font-weight: 600;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--amber);
+    }
+    .queue-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .queue-item {
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: var(--panel-2);
+      border: 1px solid transparent;
+      font-size: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .queue-item.active {
+      border-color: var(--teal);
+      background: rgba(0, 212, 200, 0.08);
+    }
+    .queue-meta { min-width: 0; flex: 1; }
+    .queue-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 600;
+      margin-bottom: 3px;
+    }
+    .queue-tag {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .del-btn {
+      background: transparent;
+      color: var(--muted);
+      padding: 2px 6px;
+      font-size: 12px;
+    }
+    .del-btn:hover { color: var(--danger); }
     footer {
       display: flex;
       gap: 8px;
       padding: 10px 16px;
       background: var(--panel);
       border-top: 1px solid var(--border);
+      align-items: center;
     }
     input {
       flex: 1;
@@ -99,71 +187,331 @@
       cursor: pointer;
       background: var(--teal);
       color: #061214;
-      transition: opacity 0.15s;
+      white-space: nowrap;
     }
     button.secondary {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    button.amber {
       background: transparent;
       border: 1px solid var(--amber);
       color: var(--amber);
     }
     button:hover { opacity: 0.88; }
+    .hidden { display: none !important; }
+    @media (max-width: 720px) {
+      .workspace { flex-direction: column; }
+      aside { width: 100%; height: 180px; border-left: none; border-top: 1px solid var(--border); }
+    }
   </style>
 </head>
 <body>
   <header>
-    <div class="brand">◈ 避難所終端機 // TERMINAL</div>
-    <div id="statusBadge" class="badge warn">正在偵測終端連線...</div>
+    <div class="brand">◈ 避難所終端機 // SHELTER TERMINAL</div>
+    <div class="status-group">
+      <div id="modeBadge" class="badge warn">待機模式</div>
+      <div id="onlineBadge" class="badge">包廂 1 人</div>
+      <div id="statusBadge" class="badge warn">連線中...</div>
+    </div>
   </header>
 
-  <main>
-    <video id="player" controls playsinline></video>
-  </main>
+  <div class="workspace">
+    <main class="stage">
+      <div id="emptyScreen" class="empty-screen">
+        <strong>◈ 終端機信號已就緒</strong><br />
+        在下方貼上 YouTube 連結或 .mp4 / R2 影片網址加入點播清單
+      </div>
+      <video id="videoPlayer" class="hidden" controls playsinline></video>
+      <div id="ytWrapper" class="hidden"><div id="ytPlayer"></div></div>
+    </main>
+
+    <aside>
+      <div class="aside-header">
+        <span>播放佇列（無人值守連播）</span>
+        <button id="nextBtn" class="secondary" style="padding: 3px 8px; font-size: 11px;">下一首 ⏭</button>
+      </div>
+      <div id="queueList" class="queue-list"></div>
+    </aside>
+  </div>
 
   <footer>
-    <input id="urlInput" type="text" placeholder="貼上 .mp4 影片直連網址（注意需走代理或支援 CORS）..." />
-    <button id="loadBtn">載入播放</button>
-    <button id="demoBtn" class="secondary">測試樣本片</button>
+    <input id="urlInput" type="text" placeholder="貼上 YouTube 網址或 .mp4 直連網址..." />
+    <button id="addBtn">加入排隊</button>
+    <button id="syncBtn" class="amber">強制對齊進度</button>
   </footer>
 
   <script type="module">
     const CLIENT_ID = "1194833583823663177";
+    // 若在一般瀏覽器直接開網頁測試，請填入你的 Worker 網址；在 Discord 內會自動走 /.proxy/api/ws
+    const FALLBACK_WORKER_WS = "wss://shelter-terminal-worker.你的子網域.workers.dev/ws";
+
     const statusBadge = document.getElementById("statusBadge");
-    const player = document.getElementById("player");
+    const onlineBadge = document.getElementById("onlineBadge");
+    const modeBadge = document.getElementById("modeBadge");
+    const emptyScreen = document.getElementById("emptyScreen");
+    const videoPlayer = document.getElementById("videoPlayer");
+    const ytWrapper = document.getElementById("ytWrapper");
+    const queueList = document.getElementById("queueList");
     const urlInput = document.getElementById("urlInput");
 
     const isInsideDiscord = new URLSearchParams(window.location.search).has("frame_id");
 
+    let ws = null;
+    let roomState = null;
+    let currentTrackId = null;
+    let isRemoteSyncing = false;
+    let ytPlayer = null;
+    let ytReady = false;
+    let pendingYtLoad = null;
+
+    // 1. 解析網址：自動分流 YouTube 或直連影片
+    function parseMediaUrl(rawUrl) {
+      const url = rawUrl.trim();
+      const ytMatch = url.match(
+        /(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+      );
+      if (ytMatch) {
+        return {
+          url,
+          mediaType: "youtube",
+          videoId: ytMatch[1],
+          title: `YouTube 影片 (${ytMatch[1]})`,
+        };
+      }
+      const cleanName = url.split("?")[0].split("/").pop() || "直連串流影片";
+      return {
+        url,
+        mediaType: "video",
+        videoId: null,
+        title: decodeURIComponent(cleanName),
+      };
+    }
+
+    // 2. 初始化 YouTube IFrame API（自動相容 Discord Proxy）
+    function initYouTubeAPI() {
+      if (window.YT && window.YT.Player) return;
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+
+      window.onYouTubeIframeAPIReady = () => {
+        ytPlayer = new YT.Player("ytPlayer", {
+          playerVars: { autoplay: 1, controls: 1, rel: 0, modestbranding: 1 },
+          events: {
+            onReady: () => {
+              ytReady = true;
+              if (pendingYtLoad) {
+                ytPlayer.loadVideoById(pendingYtLoad.videoId, pendingYtLoad.pos);
+                pendingYtLoad = null;
+              }
+            },
+            onStateChange: (e) => {
+              if (isRemoteSyncing || !roomState) return;
+              const pos = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
+              if (e.data === YT.PlayerState.PLAYING && !roomState.isPlaying) {
+                sendWS({ type: "PLAY", position: pos });
+              } else if (e.data === YT.PlayerState.PAUSED && roomState.isPlaying) {
+                sendWS({ type: "PAUSE", position: pos });
+              } else if (e.data === YT.PlayerState.ENDED) {
+                sendWS({ type: "ENDED", expectedIndex: roomState.currentIndex });
+              }
+            },
+          },
+        });
+      };
+    }
+
+    // 3. 原生 HTML5 播放器事件監聽
+    videoPlayer.addEventListener("play", () => {
+      if (!isRemoteSyncing && roomState && !roomState.isPlaying) {
+        sendWS({ type: "PLAY", position: videoPlayer.currentTime });
+      }
+    });
+    videoPlayer.addEventListener("pause", () => {
+      if (!isRemoteSyncing && roomState && roomState.isPlaying && !videoPlayer.ended) {
+        sendWS({ type: "PAUSE", position: videoPlayer.currentTime });
+      }
+    });
+    videoPlayer.addEventListener("seeked", () => {
+      if (!isRemoteSyncing && roomState) {
+        sendWS({ type: "SEEK", position: videoPlayer.currentTime });
+      }
+    });
+    videoPlayer.addEventListener("ended", () => {
+      if (!isRemoteSyncing && roomState) {
+        sendWS({ type: "ENDED", expectedIndex: roomState.currentIndex });
+      }
+    });
+
+    function sendWS(payload) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+      }
+    }
+
+    // 4. 根據後端狀態渲染雙棲畫面與對齊秒數
+    function applyRoomState(state) {
+      roomState = state;
+      renderQueue();
+
+      if (!state.queue || state.queue.length === 0) {
+        currentTrackId = null;
+        modeBadge.textContent = "待機模式";
+        emptyScreen.classList.remove("hidden");
+        videoPlayer.classList.add("hidden");
+        ytWrapper.classList.add("hidden");
+        videoPlayer.pause();
+        if (ytReady && ytPlayer?.stopVideo) ytPlayer.stopVideo();
+        return;
+      }
+
+      const track = state.queue[state.currentIndex] || state.queue[0];
+      const elapsed = state.isPlaying ? (Date.now() - state.updatedAt) / 1000 : 0;
+      const targetPos = Math.max(0, state.basePosition + elapsed);
+
+      emptyScreen.classList.add("hidden");
+      isRemoteSyncing = true;
+
+      if (track.mediaType === "youtube") {
+        modeBadge.textContent = "YouTube 同步";
+        videoPlayer.pause();
+        videoPlayer.classList.add("hidden");
+        ytWrapper.classList.remove("hidden");
+        initYouTubeAPI();
+
+        if (currentTrackId !== track.id) {
+          currentTrackId = track.id;
+          if (ytReady) {
+            ytPlayer.loadVideoById(track.videoId, targetPos);
+          } else {
+            pendingYtLoad = { videoId: track.videoId, pos: targetPos };
+          }
+        } else if (ytReady && ytPlayer.getCurrentTime) {
+          const cur = ytPlayer.getCurrentTime();
+          if (Math.abs(cur - targetPos) > 1.8) ytPlayer.seekTo(targetPos, true);
+          if (state.isPlaying && ytPlayer.getPlayerState() !== 1) ytPlayer.playVideo();
+          if (!state.isPlaying && ytPlayer.getPlayerState() === 1) ytPlayer.pauseVideo();
+        }
+      } else {
+        modeBadge.textContent = "直連串流同步";
+        if (ytReady && ytPlayer?.pauseVideo) ytPlayer.pauseVideo();
+        ytWrapper.classList.add("hidden");
+        videoPlayer.classList.remove("hidden");
+
+        if (currentTrackId !== track.id) {
+          currentTrackId = track.id;
+          videoPlayer.src = track.url;
+          videoPlayer.currentTime = targetPos;
+        } else if (Math.abs(videoPlayer.currentTime - targetPos) > 1.8) {
+          videoPlayer.currentTime = targetPos;
+        }
+
+        if (state.isPlaying && videoPlayer.paused) {
+          videoPlayer.play().catch(() => {});
+        } else if (!state.isPlaying && !videoPlayer.paused) {
+          videoPlayer.pause();
+        }
+      }
+
+      setTimeout(() => {
+        isRemoteSyncing = false;
+      }, 350);
+    }
+
+    function renderQueue() {
+      if (!roomState || !roomState.queue.length) {
+        queueList.innerHTML = `<div style="color:var(--muted);font-size:12px;padding:8px;">目前片單為空</div>`;
+        return;
+      }
+      queueList.innerHTML = roomState.queue
+        .map(
+          (item, idx) => `
+          <div class="queue-item ${idx === roomState.currentIndex ? "active" : ""}" data-idx="${idx}">
+            <div class="queue-meta">
+              <div class="queue-title">${idx === roomState.currentIndex ? "▶ " : ""}${item.title}</div>
+              <div class="queue-tag">${item.mediaType === "youtube" ? "YT" : "MP4"} · 點播者：${item.addedBy}</div>
+            </div>
+            <button class="del-btn" data-del="${idx}" title="移除">✕</button>
+          </div>`
+        )
+        .join("");
+    }
+
+    queueList.addEventListener("click", (e) => {
+      const delIdx = e.target.getAttribute("data-del");
+      if (delIdx !== null) {
+        e.stopPropagation();
+        sendWS({ type: "REMOVE", index: Number(delIdx) });
+        return;
+      }
+      const itemEl = e.target.closest(".queue-item");
+      if (itemEl) {
+        sendWS({ type: "JUMP", index: Number(itemEl.getAttribute("data-idx")) });
+      }
+    });
+
+    function connectWebSocket(wsUrl) {
+      ws = new WebSocket(wsUrl);
+      ws.onopen = () => {
+        statusBadge.className = "badge";
+      };
+      ws.onmessage = (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "SYNC_STATE") {
+          onlineBadge.textContent = `包廂 ${msg.onlineCount} 人`;
+          applyRoomState(msg.state);
+        }
+      };
+      ws.onclose = () => {
+        statusBadge.textContent = "斷線重連中...";
+        statusBadge.className = "badge warn";
+        setTimeout(() => connectWebSocket(wsUrl), 2500);
+      };
+    }
+
     async function boot() {
       if (!isInsideDiscord) {
-        statusBadge.textContent = "獨立瀏覽器預覽模式";
-        statusBadge.className = "badge warn";
+        statusBadge.textContent = "獨立瀏覽器預覽";
+        connectWebSocket(`${FALLBACK_WORKER_WS}?room=browser-preview`);
         return;
       }
 
       try {
-        const { DiscordSDK } = await import("./discord-sdk.js");
+        const { DiscordSDK, patchUrlMappings } = await import("./discord-sdk.js");
         const discordSdk = new DiscordSDK(CLIENT_ID);
-        await discordSdk.ready();
 
+        // 改寫 YouTube 請求路由以通過 Discord Activity Proxy
+        patchUrlMappings([
+          { prefix: "/youtube", target: "www.youtube.com" },
+          { prefix: "/ytimg", target: "i.ytimg.com" },
+          { prefix: "/s-ytimg", target: "s.ytimg.com" },
+        ]);
+
+        await discordSdk.ready();
         const shortRoom = discordSdk.instanceId.slice(0, 8);
-        statusBadge.textContent = `已連線 Discord · 房號 ${shortRoom}`;
-        statusBadge.className = "badge";
+        statusBadge.textContent = `已連線 · 房號 ${shortRoom}`;
+        connectWebSocket(`wss://${window.location.host}/.proxy/api/ws?room=${discordSdk.instanceId}`);
       } catch (err) {
-        console.error("Discord SDK 初始化失敗:", err);
+        console.error(err);
         statusBadge.textContent = `SDK 異常：${err.message || err}`;
-        statusBadge.className = "badge warn";
       }
     }
 
-    document.getElementById("loadBtn").addEventListener("click", () => {
-      const url = urlInput.value.trim();
-      if (!url) return;
-      player.src = url;
-      player.play().catch(() => {});
+    document.getElementById("addBtn").addEventListener("click", () => {
+      const parsed = parseMediaUrl(urlInput.value);
+      if (!parsed.url) return;
+      sendWS({ type: "ENQUEUE", item: parsed });
+      urlInput.value = "";
     });
 
-    document.getElementById("demoBtn").addEventListener("click", () => {
-      alert("第一階段連線已就緒！下一步只要把影片放進 Cloudflare R2（或對應網域）並加入 /media 映射，就能在這裡直接開播。");
+    document.getElementById("nextBtn").addEventListener("click", () => {
+      if (roomState) sendWS({ type: "NEXT", expectedIndex: roomState.currentIndex });
+    });
+
+    document.getElementById("syncBtn").addEventListener("click", () => {
+      if (roomState) applyRoomState(roomState);
     });
 
     boot();
